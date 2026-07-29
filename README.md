@@ -1,184 +1,131 @@
-# Applied Reinforcement Learning
-## Autonomous Driving with highway-env (DQN)
+# Applied Reinforcement Learning - Highway
 
-**Author**
-- Salih Camcı | 2202041
+A DQN learning project for the `highway-fast-v0` simulator, with custom reward shaping, saved checkpoints, episode logs, and qualitative playback evidence.
 
-> **Track:** Autonomous Driving (highway-env)  
-> **Environment:** `highway-fast-v0` 
+**Maturity:** Learning project
 
----
+**Environment:** `highway-fast-v0`
 
-## Evolution Video (3 Stages)
-
-Same env config + same seed, three checkpoints:
-
-1) **Untrained** : Random actions, crashes quickly  
-2) **Half-trained** : Survives longer, but still makes risky lane changes  
-3) **Fully trained** : More stable high speed driving with fewer collisions
-
-![Evolution](assets/evolution.gif)
-
----
+**Algorithm:** DQN with Stable-Baselines3
 
 ## Objective
 
-Train an agent that drives as fast as possible in **dense traffic** while avoiding crashes.  
-The main challenge is balancing speed vs. safety.
+Explore the trade-off between speed, collision avoidance, following distance, and lane-change frequency in dense simulated highway traffic.
 
----
+This repository demonstrates an experiment workflow. It does not establish real-world driving safety, autonomous-driving readiness, or superiority over other agents.
 
-## Environment Setup
+## Evidence in the repository
 
-- Environment: `highway-fast-v0`
-- Lanes: 4
-- Traffic density: high (approximately 30 vehicles)
-- Episode duration: 40 steps
-- CPU-friendly configuration
+- training and evaluation source under `src/`;
+- the training configuration in `runs/config.json`;
+- episode-level reward logs in `runs/episode_rewards.jsonl`;
+- half and full DQN checkpoints under `models/`;
+- a reward-curve image;
+- an evolution GIF assembled from untrained, half-trained, and full-checkpoint playback.
 
----
+The GIF is qualitative evidence. It is not a controlled benchmark, and the current evaluation script reports returns for a small number of simulator episodes rather than a comparative safety study.
 
-## Methodology
+![Reward curve](assets/reward_curve.png)
 
-### Observations (State)
+## Experiment configuration
 
-I use Kinematics observations.  
-The agent observes a fixed-size list of nearby vehicles (kinematics features):
+The committed configuration records:
 
-- presence
-- relative position (x, y)
-- relative velocity (vx, vy)
+- four lanes and dense simulated traffic;
+- a 40-step episode duration;
+- kinematics observations;
+- the discrete meta-action space;
+- 300,000 total training timesteps;
+- a two-layer MLP policy network;
+- fixed seed and DQN optimization settings.
 
-This is lightweight and trains fast on CPU.
+See `runs/config.json` for the complete configuration and `src/rewards.py` for the implemented reward terms.
 
-### Actions
+## Reward shaping
 
-I use **DiscreteMetaAction**:
+The wrapper combines the environment reward with explicit speed and lane terms, plus penalties for collisions, unsafe following distance, and lane changes.
 
-- `LANE_LEFT`, `IDLE`, `LANE_RIGHT`, `FASTER`, `SLOWER`
-
-This is an abstraction of a simple throttle/ steering and simplifies learning.
-
-### Algorithm
-
-I use DQN (Stable-Baselines3) because:
-- the action space is discrete
-- it runs efficiently on CPU
-- it’s a common baseline for highway-env
-
-**Network**
-- MLP with `[256, 256]` hidden layers (ReLU)
-
----
-
-## Reward Function (Custom Shaping)
-
-The default rewards were effective, but the initial training was too irresponsible: the agent educated to run after speed and to crash very often.
-To address this, a custom reward shaping function was designed to explicitly balance speed, safety, and driving smoothness.
-The shaping does not introduce new information, but reweights existing signals to stabilize learning and reduce unsafe behaviors.
-
-### Reward Function (Custom Shaping)
-
-R_t = R_env_t + α·r_speed(t) + β·r_lane(t) − γ·I[collision] − δ·I[d_min(t) < d_unsafe] − λ·I[lane_change]
-
-Plain-text version:
-R_t = R_env_t
-    + alpha * r_speed(t)
-    + beta  * r_lane(t)
-    - gamma * I[collision]
-    - delta * I[d_min(t) < d_unsafe]
-    - lambda* I[lane_change]
-
-Where:
-- r_speed(t) ∈ [0, 1]: normalized speed reward
-- r_lane(t) ∈ [0, 1]: lane preference (stability / keep-lane)
-- I[·]: indicator function (1 if condition is true, else 0)
-- d_min(t): closest front-vehicle distance in the same lane
-
-
----
-
-## Hyperparameters (Main Ones)
-- total timesteps: **300,000**
-- learning rate: **5e-4**
-- buffer size: **50,000**
-- batch size: **64**
-- gamma: **0.99**
-- target update: **1000 steps**
-- exploration:
-  - fraction: **0.2**
-  - final epsilon: **0.05**
-
-Why these values?
-- I started close to SB3 examples, then adjusted mainly based on stability of the reward curve.
-- Too aggressive exploration early on caused frequent crashes; the shaping + epsilon schedule helped.
-
----
-
-## Training Analysis
-
-![Reward Curve](assets/reward_curve.png)
-
-**What the curve shows (brief):**
-- Early phase: Low reward because the policy is basically random 
-- Middle phase: Reward rises as the agent learns “don’t crash immediately”
-- Late phase: Curve stabilizes; improvements become smaller (policy converges under current setup)
-
----
-
-## Challenges & Fixes
-
-### 1) Too many early crashes
-At first, the agent often spammed `FASTER` and changed lanes aggressively, which caused lots of collisions. I fixed this by:
-- increasing collision penalty
-- adding an unsafe following penalty
-- adding a lane change penalty
-
-This not only enabled the behavior to become significantly smoother but also did not slow down the agent.
-
----
-
-## How to Run 
-
-### 1) Install
-```python
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+```text
+shaped reward =
+    environment reward
+  + speed term
+  + lane term
+  - collision penalty
+  - unsafe-distance penalty
+  - lane-change penalty
 ```
 
-### 2) Train
-This will train for 300k timesteps and save checkpoints under models/:
-- models/dqn_half.zip
-- models/dqn_full.zip
-  
-```python
+This shaping is a design choice for the simulator experiment. It does not prove that the resulting behavior is safe or optimal.
+
+## Repository structure
+
+```text
+.
+├── assets/                 # reward curve and qualitative evolution GIF
+├── models/                 # committed DQN checkpoints
+├── runs/                   # config and episode reward log
+├── src/
+│   ├── config.py
+│   ├── rewards.py
+│   ├── train.py
+│   ├── evaluate.py
+│   ├── play.py
+│   └── plot_rewards.py
+└── requirements.txt
+```
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+## Reproduce the workflow
+
+Train:
+
+```bash
 python -m src.train
 ```
-### 3) Evaluate 
-```python
-python -m src.evaluate --model models/dqn_full.zip
+
+Evaluate the committed full checkpoint:
+
+```bash
+python -m src.evaluate
 ```
 
-### 4) Plot reward curve
-```python
+Regenerate the reward plot:
+
+```bash
 python -m src.plot_rewards
 ```
----
 
-### Generate evolution video
-The evolution GIF was created from short screen recordings of three different agent checkpoints.
-Raw video files are not included in the repository to keep it lightweight.
+Play or record the same simulator seed at different stages:
 
-#### Untrained (random policy)
-```python
+```bash
 python -m src.play --seed 0 --record
-```
-#### Half-trained
-```python
 python -m src.play --seed 0 --record --model models/dqn_half.zip
-```
-#### Fully trained
-```python
 python -m src.play --seed 0 --record --model models/dqn_full.zip
 ```
+
+## Validation performed for this documentation pass
+
+- Python source compiled successfully with `compileall`.
+- The committed image and checkpoint paths were verified.
+- The evaluation entry point and model path were checked against the source.
+- A fresh 300,000-step training run was not performed.
+- Simulator evaluation is attempted separately and reported in the implementation log; dependency or display constraints are not treated as evidence of model quality.
+
+## Known limitations
+
+- No automated test suite is committed.
+- The evaluation script uses a small default episode count and has no random-policy or alternative-agent baseline.
+- The evolution GIF is manually assembled qualitative evidence.
+- Reward shaping can optimize simulator-specific behavior and does not transfer automatically to real driving.
+- The committed `runs/config.json` includes environment-specific provenance that should be normalized before using the repository as a polished pin.
+
+## License status
+
+No open-source license is declared. `highway-env`, Stable-Baselines3, Gymnasium, and other dependencies retain their own licenses.
