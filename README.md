@@ -68,7 +68,7 @@ I did not run a fresh training or `src.play`.
 
 1. Pin the dependency versions.
 2. Evaluate on many more seeds and compare against the half checkpoint and a simple rule-based driver.
-3. Log the whole training run, and remove the local path from the saved config.
+3. Log the whole training run.
 
 ## Context
 
