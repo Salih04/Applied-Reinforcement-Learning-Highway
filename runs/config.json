@@ -1,5 +1,5 @@
 {
-  "repo_root": "/Users/salihcamci/Desktop/CMP4501_Intro _Artificial_Intel_Expert_Sys /Salih04",
+  "repo_root": ".",
   "env_id": "highway-fast-v0",
   "env_config": {
     "observation": {

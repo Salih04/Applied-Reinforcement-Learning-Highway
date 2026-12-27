@@ -1,131 +1,75 @@
-# Applied Reinforcement Learning - Highway
+# Applied Reinforcement Learning: Highway
 
-A DQN learning project for the `highway-fast-v0` simulator, with custom reward shaping, saved checkpoints, episode logs, and qualitative playback evidence.
+A DQN agent that learns to drive in the `highway-fast-v0` simulator from the highway-env package. I added a reward wrapper (speed, right lane, crash, unsafe gap, lane changes) and trained for 300,000 steps. The repository keeps a half-trained and a fully trained checkpoint so the same traffic can be replayed with each. This is a learning project. It runs only in the simulator and says nothing about real driving.
 
-**Maturity:** Learning project
+![The same simulated highway seed played with the untrained, half-trained and fully trained agent](assets/evolution.gif)
 
-**Environment:** `highway-fast-v0`
+The GIF was assembled by hand from three playbacks of the same simulator seed. It is an illustration, not a benchmark.
 
-**Algorithm:** DQN with Stable-Baselines3
+## How it works
 
-## Objective
+- **Environment.** `highway-fast-v0` with four lanes, 30 vehicles, 40-step episodes, a kinematics observation of 15 vehicles and discrete meta-actions (see `runs/config.json`).
+- **Reward.** `src/rewards.py` keeps the environment reward and adds these terms:
 
-Explore the trade-off between speed, collision avoidance, following distance, and lane-change frequency in dense simulated highway traffic.
+| Term | Weight |
+| --- | ---: |
+| Speed | +1.0 |
+| Right lane | +0.2 |
+| Crash | -2.0 |
+| Gap under 10 m to the car ahead | -0.5 |
+| Lane change | -0.05 |
 
-This repository demonstrates an experiment workflow. It does not establish real-world driving safety, autonomous-driving readiness, or superiority over other agents.
+- **Agent.** Stable-Baselines3 DQN with a two-layer MLP (256 and 256 units), learning rate 5e-4, replay buffer of 50,000 and seed 42. `src/train.py` trains 150,000 steps, saves `models/dqn_half.zip`, trains 150,000 more and saves `models/dqn_full.zip`.
 
-## Evidence in the repository
+## What I measured
 
-- training and evaluation source under `src/`;
-- the training configuration in `runs/config.json`;
-- episode-level reward logs in `runs/episode_rewards.jsonl`;
-- half and full DQN checkpoints under `models/`;
-- a reward-curve image;
-- an evolution GIF assembled from untrained, half-trained, and full-checkpoint playback.
+I ran `python -m src.evaluate` and a short script with the same environment, seeds and code (the script is not committed). Each row is 5 episodes on seeds 42 to 46. Returns include the shaped reward terms.
 
-The GIF is qualitative evidence. It is not a controlled benchmark, and the current evaluation script reports returns for a small number of simulator episodes rather than a comparative safety study.
+| Policy | Mean return | Std |
+| --- | ---: | ---: |
+| Random actions | 12.91 | 7.11 |
+| `dqn_half.zip` | 36.40 | 26.23 |
+| `dqn_full.zip` | 52.75 | 27.15 |
 
-![Reward curve](assets/reward_curve.png)
+Five episodes is a small sample. The gap between the half and full checkpoint is smaller than the spread between episodes, so these numbers do not show that the full checkpoint is better than the half one. Both score above random actions in this sample.
 
-## Experiment configuration
+## Training log
 
-The committed configuration records:
+![Episode reward during training with a 100-episode moving average](assets/reward_curve.png)
 
-- four lanes and dense simulated traffic;
-- a 40-step episode duration;
-- kinematics observations;
-- the discrete meta-action space;
-- 300,000 total training timesteps;
-- a two-layer MLP policy network;
-- fixed seed and DQN optimization settings.
+The committed log, `runs/episode_rewards.jsonl`, holds 6,554 episodes (numbers 8,545 to 15,098) and 149,991 steps. That is only the second half of training, so the first 150,000 steps have no log here. In this log the average reward of the first 100 episodes is 10.99 and of the last 100 is 26.33. The curve rises and then levels off.
 
-See `runs/config.json` for the complete configuration and `src/rewards.py` for the implemented reward terms.
-
-## Reward shaping
-
-The wrapper combines the environment reward with explicit speed and lane terms, plus penalties for collisions, unsafe following distance, and lane changes.
-
-```text
-shaped reward =
-    environment reward
-  + speed term
-  + lane term
-  - collision penalty
-  - unsafe-distance penalty
-  - lane-change penalty
-```
-
-This shaping is a design choice for the simulator experiment. It does not prove that the resulting behavior is safe or optimal.
-
-## Repository structure
-
-```text
-.
-├── assets/                 # reward curve and qualitative evolution GIF
-├── models/                 # committed DQN checkpoints
-├── runs/                   # config and episode reward log
-├── src/
-│   ├── config.py
-│   ├── rewards.py
-│   ├── train.py
-│   ├── evaluate.py
-│   ├── play.py
-│   └── plot_rewards.py
-└── requirements.txt
-```
-
-## Setup
+## Run it
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
-
-## Reproduce the workflow
-
-Train:
-
-```bash
-python -m src.train
-```
-
-Evaluate the committed full checkpoint:
-
-```bash
-python -m src.evaluate
-```
-
-Regenerate the reward plot:
-
-```bash
-python -m src.plot_rewards
-```
-
-Play or record the same simulator seed at different stages:
-
-```bash
-python -m src.play --seed 0 --record
-python -m src.play --seed 0 --record --model models/dqn_half.zip
+python -m src.evaluate        # evaluates models/dqn_full.zip, 5 episodes
+python -m src.plot_rewards    # redraws assets/reward_curve.png
+python -m src.train           # see the note below
 python -m src.play --seed 0 --record --model models/dqn_full.zip
 ```
 
-## Validation performed for this documentation pass
+I ran `src.evaluate` headless on a CPU with Python 3.12, highway-env 1.12.2, Stable-Baselines3 2.9.2, Gymnasium 1.4.0 and torch 2.16.0. It takes about 12 seconds. `requirements.txt` does not pin versions, so these are the versions that installed on 27 December 2026.
 
-- Python source compiled successfully with `compileall`.
-- The committed image and checkpoint paths were verified.
-- The evaluation entry point and model path were checked against the source.
-- A fresh 300,000-step training run was not performed.
-- Simulator evaluation is attempted separately and reported in the implementation log; dependency or display constraints are not treated as evidence of model quality.
+I did not run a fresh training or `src.play`.
 
-## Known limitations
+**Training note.** If `models/dqn_half.zip` exists, `src.train` loads it and trains only the second 150,000 steps. To train from scratch, move the committed checkpoints out of `models/` first.
 
-- No automated test suite is committed.
-- The evaluation script uses a small default episode count and has no random-policy or alternative-agent baseline.
-- The evolution GIF is manually assembled qualitative evidence.
-- Reward shaping can optimize simulator-specific behavior and does not transfer automatically to real driving.
-- The committed `runs/config.json` includes environment-specific provenance that should be normalized before using the repository as a polished pin.
+## Limitations
 
-## License status
+- Five evaluation episodes, and the only baseline is random actions, which I measured once.
+- The first half of the training log is missing, as described above.
+- No automated tests.
+- The reward weights are my own choice for this simulator. They do not make the behaviour safe or optimal.
 
-No open-source license is declared. `highway-env`, Stable-Baselines3, Gymnasium, and other dependencies retain their own licenses.
+## What I would do next
+
+1. Pin the dependency versions.
+2. Evaluate on many more seeds and compare against the half checkpoint and a simple rule-based driver.
+3. Log the whole training run.
+
+## Context
+
+Solo learning project, January to July 2026.
