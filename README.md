@@ -63,7 +63,6 @@ I did not run a fresh training or `src.play`.
 - The first half of the training log is missing, as described above.
 - No automated tests.
 - The reward weights are my own choice for this simulator. They do not make the behaviour safe or optimal.
-- `runs/config.json` contains an absolute path from my Mac, including a user name. I left the file as it was.
 
 ## What I would do next
 
