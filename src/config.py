@@ -1,6 +1,5 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Dict
 
 
@@ -66,6 +65,6 @@ def build_train_config() -> TrainConfig:
     }
 
     return TrainConfig(
-        repo_root=str(Path(".").resolve()),
+        repo_root=".",
         env_config=env_config,
     )
